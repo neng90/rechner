@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tauwasser & U-Wert Nachweis – Sominka</title>
+
+<style>
+/* App-Optimierung: Responsives Design */
+body { font-family: Arial, sans-serif; max-width: 100%; margin: 10px; padding: 10px; color: #333; }
+.header { display:flex; flex-wrap: wrap; justify-content:space-between; border-bottom:2px solid #000; padding-bottom:15px; margin-bottom:20px; gap: 10px;}
+.company { display:flex; gap:15px; align-items:center; }
+.company img { height:70px; max-width: 100%; object-fit: contain; }
+
+/* Tabellen auf kleinen Bildschirmen scrollbar machen */
+.table-container { overflow-x: auto; width: 100%; }
+table { border-collapse:collapse; width:100%; margin-top:10px; min-width: 500px; }
+th, td { border:1px solid #ccc; padding:8px; text-align:center; }
+
+input, select { padding: 5px; border: 1px solid #ccc; border-radius: 4px; width: 90%; }
+button { padding:12px 18px; margin:10px 5px; cursor:pointer; background: #1565c0; color: white; border: none; border-radius: 5px; font-weight: bold; }
+button:active { background: #0d47a1; }
+
+.result { margin-top:20px; padding:15px; background:#f9f9f9; border: 1px solid #ddd; border-radius: 8px; }
+.green { color:green; font-weight:bold; font-size:18px; }
+.red { color:red; font-weight:bold; font-size:18px; }
+.big { font-size:22px; font-weight:bold; }
+
+.deleteBtn { background:#c40000; color:white; border:none; padding:6px 10px; cursor:pointer; border-radius: 4px; }
+
+@media print {
+  button { display:none; }
+  input, select { border:none; background: transparent; appearance: none; }
+  .deleteBtn { display: none; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+  <div class="company">
+    <img src="sominka_neu.png" alt="Sominka Logo">
+    <div>
+      <h2 style="margin:0; font-size: 1.2em;">Dachdeckermeister Ronnachai Sominka</h2>
+      <small>Tel: 0176 64800362 | info@sominka-dach.de</small>
+    </div>
+  </div>
+
+  <div>
+    <h3 style="margin:0;">Prüfbericht</h3>
+    Datum: <span id="datum"></span><br>
+    Projekt: <input id="projekt" placeholder="Projektname"><br>
+    Kunde: <input id="kunde" placeholder="Name des Kunden">
+  </div>
+</div>
+
+<h3>Klimatische Bedingungen</h3>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+    <div>
+        <strong>Innenklima:</strong><br>
+        Temp. °C <input id="ti" type="number" value="20"><br>
+        rF % <input id="rhi" type="number" value="50">
+    </div>
+    <div>
+        <strong>Außenklima (Winter):</strong><br>
+        Temp. °C: -10 (fix)<br>
+        rF % <input id="rha" type="number" value="80">
+    </div>
+</div>
+
+<h3>GEG Grenzwert</h3>
+<select id="geg" onchange="toggleCustomGeg()">
+  <option value="0.20">Neubau (0.20)</option>
+  <option value="0.24">Sanierung (0.24)</option>
+  <option value="custom">Eigener Wert</option>
+</select>
+<input id="customGeg" type="number" step="0.01" placeholder="z.B. 0.18" style="display:none; margin-top:5px;">
+
+<h3>Schichtenaufbau (innen → außen)</h3>
+
+<div class="table-container">
+    <table id="layers">
+      <thead>
+          <tr>
+            <th>Name</th>
+            <th>Dicke (m)</th>
+            <th>Lambda</th>
+            <th>μ-Wert</th>
+            <th>Aktion</th>
+          </tr>
+      </thead>
+      <tbody>
+          <tr>
+            <td><input value="Innenputz"></td>
+            <td><input type="number" step="0.001" value="0.02"></td>
+            <td><input type="number" step="0.001" value="0.25"></td>
+            <td><input type="number" value="10"></td>
+            <td><button class="deleteBtn" onclick="removeLayer(this)">X</button></td>
+          </tr>
+      </tbody>
+    </table>
+</div>
+
+<div style="display: flex; flex-wrap: wrap;">
+    <button onclick="addLayer()">+ Schicht</button>
+    <button onclick="calculate()" style="background: #2e7d32;">Berechnen</button>
+    <button onclick="window.print()" style="background: #555;">Als PDF speichern</button>
+</div>
+
+<div class="result" id="output">
+    <p style="color: #666;">Geben Sie die Daten ein und klicken Sie auf "Berechnen".</p>
+</div>
+
+<script>
+document.getElementById("datum").innerText = new Date().toLocaleDateString("de-DE");
+
+function toggleCustomGeg() {
+    const select = document.getElementById("geg");
+    const customInput = document.getElementById("customGeg");
+    customInput.style.display = (select.value === "custom") ? "inline-block" : "none";
+}
+
+function psat(T){
+  return 610.5 * Math.exp((17.27*T)/(237.3+T));
+}
+
+function addLayer(){
+  let table = document.getElementById("layers").getElementsByTagName('tbody')[0];
+  let row = table.insertRow(-1);
+  row.innerHTML = `
+    <td><input value="Neue Schicht"></td>
+    <td><input type="number" step="0.001" value="0.05"></td>
+    <td><input type="number" step="0.001" value="0.04"></td>
+    <td><input type="number" value="1"></td>
+    <td><button class="deleteBtn" onclick="removeLayer(this)">X</button></td>`;
+}
+
+function removeLayer(btn){
+  let row = btn.parentNode.parentNode;
+  row.parentNode.removeChild(row);
+}
+
+function calculate(){
+  const Rsi = 0.13;
+  const Rse = 0.04;
+
+  let ti = parseFloat(document.getElementById("ti").value) || 20;
+  let rhi = (parseFloat(document.getElementById("rhi").value) || 50) / 100;
+  let ta = -10;
+  let rha = (parseFloat(document.getElementById("rha").value) || 80) / 100;
+
+  let tableBody = document.getElementById("layers").getElementsByTagName('tbody')[0];
+  let rows = tableBody.rows;
+
+  let R_total = Rsi + Rse;
+  let sd_total = 0;
+
+  for(let i=0; i<rows.length; i++){
+    let d = parseFloat(rows[i].cells[1].children[0].value) || 0;
+    let lambda = parseFloat(rows[i].cells[2].children[0].value) || 1;
+    let mu = parseFloat(rows[i].cells[3].children[0].value) || 1;
+
+    if(d > 0 && lambda > 0){
+      R_total += d/lambda;
+      sd_total += d*mu;
+    }
+  }
+
+  let U = 1/R_total;
+  let gegSelect = document.getElementById("geg").value;
+  let gegValue = gegSelect === "custom"
+    ? parseFloat(document.getElementById("customGeg").value) || 0.24
+    : parseFloat(gegSelect);
+
+  let bestanden = U <= gegValue;
+
+  if(sd_total === 0){
+    document.getElementById("output").innerHTML = "<div class='red'>⚠ Fehler: sd-Wert ist 0.</div>";
+    return;
+  }
+
+  let p_i = rhi * psat(ti);
+  let p_a = rha * psat(ta);
+  let temp = ti;
+  let p = p_i;
+  let tauwasser = 0;
+
+  for(let i=0; i<rows.length; i++){
+    let d = parseFloat(rows[i].cells[1].children[0].value) || 0;
+    let lambda = parseFloat(rows[i].cells[2].children[0].value) || 1;
+    let mu = parseFloat(rows[i].cells[3].children[0].value) || 1;
+
+    if(d > 0 && lambda > 0){
+      let R = d/lambda;
+      let sd = d*mu;
+      temp -= (R/R_total)*(ti-ta);
+      p -= (sd/sd_total)*(p_i-p_a);
+      if(p > psat(temp)) tauwasser += (p - psat(temp));
+    }
+  }
+
+  let tauwasserMenge = (tauwasser * 0.1).toFixed(1);
+  let html = "<h2>Ergebnis</h2>";
+  html += "<div class='big'>U-Wert: " + U.toFixed(3) + " W/m²K</div>";
+  html += bestanden ? "<div class='green'>✔ GEG erfüllt</div>" : "<div class='red'>✘ GEG nicht erfüllt</div>";
+  html += "<br><hr><div class='big'>Tauwassernachweis</div>";
+  html += "Menge: <b>" + tauwasserMenge + " g/m²</b><br>";
+
+  if(tauwasser <= 0){
+    html += "<div class='green'>✔ Kein Tauwasser</div>";
+  } else {
+    html += "<div class='red'>✘ Kondensationsgefahr!</div>";
+  }
+  document.getElementById("output").innerHTML = html;
+}
+</script>
+
+</body>
+</html>
